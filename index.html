@@ -80,7 +80,27 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;b
 .p2 [data-id]:hover>*{stroke:#e2561b}
 .p2 .sel>*{stroke:#ff6a1a!important}
 .p2 .sel>.fillsel{fill:#ffb27a!important}
-@media (max-width:1000px){.mid{grid-template-columns:1fr}.left{display:none}.right{position:absolute;right:0;top:110px;width:330px;max-height:55vh;z-index:5;box-shadow:0 4px 16px #0003}}
+.brand .rev{color:#fff}
+.right{display:flex;flex-direction:column;overflow:hidden}
+#propsBody{flex:1;min-height:0;overflow:auto}
+#propsHandle{position:relative;display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--line);background:var(--panel);cursor:pointer;flex:none}
+#propsHandle b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--mute)}
+#propsToggle{padding:2px 9px}
+.app.pc .mid{grid-template-columns:260px 1fr 44px}
+.app.pc #propsBody{display:none}
+.app.pc #propsHandle{flex-direction:column;border-bottom:none;padding:8px 4px}
+.app.pc #propsHandle b{display:none}
+@media (max-width:1000px){
+  .mid,.app.pc .mid{grid-template-columns:1fr;position:relative}
+  .left{display:none}
+  .right{position:absolute;left:0;right:0;bottom:0;max-height:62%;border-left:none;border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -4px 18px #0003;z-index:6;padding-bottom:env(safe-area-inset-bottom,0px)}
+  #propsHandle,.app.pc #propsHandle{flex-direction:row;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #propsHandle::before{content:"";position:absolute;left:50%;top:4px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#d3ccc0}
+  .app.pc #propsHandle{border-bottom:none}
+  .app.pc #propsHandle b{display:block}
+  #propsHandle b{font-size:13px;color:var(--ink)}
+  #legend,.coord{display:none}
+}
 </style>
 </head>
 <body>
@@ -126,7 +146,7 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;b
     <div class="float" id="legend"></div>
     <div class="coord" id="coord"></div>
   </main>
-  <aside class="right" id="props"></aside>
+  <aside class="right" id="props"><div id="propsHandle"><b id="propsTitle">Thông tin</b><button id="propsToggle" title="Thu gọn / mở rộng khung thông tin">▸</button></div><div id="propsBody"></div></aside>
 </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -362,6 +382,7 @@ function shown(e){return catVis[e.type]&&!hidden.has(e.id)&&(!isolated||isolated
 function applyVis(){for(const [id,g] of groups){const e=byId(id);g.visible=shown(e);g.traverse(o=>{if(o.isMesh)o.material=id===selId?hl:o.userData.base;});}}
 function select(id,{zoom=false,from2d=false}={}){
   selId=id;applyVis();renderTree();renderProps();
+  if(id&&isNarrow()&&propsCollapsed)setPropsCollapsed(false);
   if(view!=='3d')mark2DSel();
   if(zoom&&id&&view==='3d')zoomTo([id]);
   if(id)document.querySelector(`.it[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest'});
@@ -468,8 +489,19 @@ function geomRows(e){
   }
   return r;
 }
+/* right panel: collapsible column on desktop, bottom sheet on phones */
+const isNarrow=()=>matchMedia('(max-width:1000px)').matches;
+let propsCollapsed=isNarrow();
+function setPropsCollapsed(c){
+  propsCollapsed=c;document.querySelector('.app').classList.toggle('pc',c);
+  $('#propsToggle').textContent=isNarrow()?(c?'▴ Mở':'▾ Thu gọn'):(c?'◂':'▸');
+}
+$('#propsHandle').addEventListener('click',()=>setPropsCollapsed(!propsCollapsed));
+matchMedia('(max-width:1000px)').addEventListener('change',()=>setPropsCollapsed(propsCollapsed));
+setPropsCollapsed(propsCollapsed);
 function renderProps(){
-  const el=$('#props'),e=selId&&byId(selId);
+  const el=$('#propsBody'),e=selId&&byId(selId);
+  $('#propsTitle').textContent=e?`${e.id} · ${e.name}`:'Thông tin dự án & cách xem';
   if(!e){el.innerHTML=summary();return;}
   const D=discOf(e);
   let h=`<div class="ph"><div class="id">${esc(e.id)}</div><div class="nm">${esc(e.name)}</div><div class="chips"><span class="chip ${D}">${D==='KC'?'Kết cấu':'Hoàn thiện'}</span><span class="chip">${TYPES[e.type].label}</span><span class="chip">${esc(locOf(e))}</span>${e.existing?'<span class="chip">Hiện trạng – cải tạo</span>':'<span class="chip">Xây mới</span>'}</div></div>
