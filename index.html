@@ -203,9 +203,12 @@ const TYPES={
   hwall:{label:'Tường & cửa',disc:'HT',color:'#e6d6bd'},
   tileroof:{label:'Mái ngói',disc:'HT',color:'#b5573a'},
   tank:{label:'Bồn nước & khung giá',disc:'HT',color:'#9aa3ab'},
+  member:{label:'Thanh thép',disc:'KC',color:'#4f6a86'},
+  crail:{label:'Lan can',disc:'HT',color:'#5b6670'},
+  deck:{label:'Bản sàn / mái / trần dốc',disc:'KC',color:'#b8b4ab'},
   issue:{label:'Hạng mục cần xử lý',disc:'XL',color:'#d9381e'},
 };
-const ORDER=['footing','column','rccol','beam','truss','purlin','slab','stair','trench','hwall','roof','tileroof','gutter','pipe','floor','wall','railing','tank','issue'];
+const ORDER=['footing','column','rccol','beam','truss','purlin','slab','stair','trench','hwall','roof','tileroof','gutter','pipe','floor','wall','railing','tank','member','deck','crail','issue'];
 const discOf=e=>e.disc||TYPES[e.type]?.disc||'HT';
 const onLevel=(e,pl)=>(!e.lv&&!e.lvs)||e.lv===pl||(e.lvs||[]).includes(pl);
 
@@ -441,6 +444,38 @@ function build(g,e){
       const xm=(e.x1+e.x2)/2;plane([xm,e.yH,e.zH],[xm,e.yL,e.zL],e.x2-e.x1,WX,[1,0]);
     }
   }
+  else if(T==='member'){
+    const m=mat('mem_'+(e.color||'4f6a86'),parseInt(e.color||'4f6a86',16),{metal:.45,rough:.5});
+    const P=(e.path||[e.a,e.b]).map(q=>V(q[0],q[1],q[2]));
+    for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1];
+      const dir=new THREE.Vector3().subVectors(b,a).normalize();
+      let hint=e.up==='y'?new THREE.Vector3(0,0,-1):UP.clone();if(Math.abs(hint.dot(dir))>0.98)hint=new THREE.Vector3(0,0,-1);
+      const ez=hint.clone().addScaledVector(dir,-hint.dot(dir)).normalize();if(e.tilt)ez.applyAxisAngle(dir,e.tilt*Math.PI/180);
+      const ey=new THREE.Vector3().crossVectors(ez,dir);
+      const W=e.w,H=e.h,t=e.t||0;
+      if(e.shape==='I'){const tf=e.tf||0.016,tw=e.tw||0.01;for(const s2 of [-1,1]){const o=ez.clone().multiplyScalar(s2*(H/2-tf/2));beam(g,a.clone().add(o),b.clone().add(o),W,tf,m,ez);}beam(g,a,b,tw,H-2*tf,m,ez);}
+      else if(e.shape==='H'){const tf=e.tf||0.014,tw=e.tw||0.009;for(const s2 of [-1,1]){const o=ey.clone().multiplyScalar(s2*(W/2-tf/2));beam(g,a.clone().add(o),b.clone().add(o),tf,H,m,ez);}beam(g,a,b,W-2*tf,tw,m,ez);}
+      else if(!t||e.shape==='solid')beam(g,a,b,W,H,m,ez);
+      else{for(const s2 of [-1,1]){const o=ez.clone().multiplyScalar(s2*(H/2-t/2));beam(g,a.clone().add(o),b.clone().add(o),W,t,m,ez);
+        const o2=ey.clone().multiplyScalar(s2*(W/2-t/2));beam(g,a.clone().add(o2),b.clone().add(o2),t,H-2*t,m,ez);}}
+    }
+  }
+  else if(T==='crail'){ // railing along a 3D polyline: e.path [[x,y,zBase],...]
+    const P=e.path,pm=mat('crPost',parseInt(e.postColor||'5b6670',16),{metal:.45,rough:.45}),cm=mat('cable',0xd0d5da,{metal:.9,rough:.25}),wm=mat('balau',0xb9874f,{rough:.6});
+    const segs=[];let tot=0;for(let i=0;i<P.length-1;i++){const l=Math.hypot(P[i+1][0]-P[i][0],P[i+1][1]-P[i][1]);segs.push([tot,l]);tot+=l;}
+    const at=d=>{for(let i=0;i<segs.length;i++){const [s0,l]=segs[i];if(d<=s0+l||i===segs.length-1){const f=l?(d-s0)/l:0;return P[i].map((v,k)=>v+(P[i+1][k]-v)*f);}}};
+    const n=Math.round(tot/(e.post||1.42));
+    for(let i=0;i<=n;i++){const q=at(tot*i/n);for(const o of e.pair?[-0.04,0.04]:[0]){box(g,q[0]+o-0.008,q[0]+o+0.008,q[1]-0.045,q[1]+0.045,q[2],q[2]+e.h,pm);}}
+    const line=(dz,r,m2,w,h)=>{for(let i=0;i<P.length-1;i++){const a=V(P[i][0],P[i][1],P[i][2]+dz),b=V(P[i+1][0],P[i+1][1],P[i+1][2]+dz);if(r)cyl(g,a,b,r,m2);else beam(g,a,b,w,h,m2,UP);}};
+    for(const c of e.cables||[])line(c,0.004,cm);
+    if(e.tube)line(e.tube,0.02,pm);
+    if(e.cap)line(e.h+0.03,0,wm,0.12,0.06);
+  }
+  else if(T==='deck'){
+    const c=parseInt(e.color||'bdbab2',16),m=e.mesh?mat('meshC',0xb9bec3,{metal:.6,rough:.4,extra:{transparent:true,opacity:.45,depthWrite:false}}):mat('dk_'+(e.color||'bdbab2'),c,{metal:e.metal??0.05,rough:e.rough??0.85});
+    const p=e.pts; // [[x,z_center],...] along the bridge, constant width across y0..y1
+    for(let i=0;i<p.length-1;i++)beam(g,V(p[i][0],(e.y0+e.y1)/2,p[i][1]),V(p[i+1][0],(e.y0+e.y1)/2,p[i+1][1]),e.y1-e.y0,e.t,m,UP);
+  }
   else if(T==='tank'){
     const sm=mat('tankS',0xc9ced3,{metal:.8,rough:.25});cyl(g,V(e.x1,e.y,e.z),V(e.x2,e.y,e.z),e.r,sm);
     for(const x of [e.x1+0.25,e.x2-0.25])box(g,x-0.04,x+0.04,e.y-e.r,e.y+e.r,e.z-e.r-0.05,e.z-e.r*0.6,mat('steel',0x55697d,{metal:.5,rough:.45}));
@@ -454,9 +489,12 @@ function build(g,e){
       const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,depthTest:false}));sp.scale.set(0.9,0.34,1);sp.center.set(0.5,0);sp.renderOrder=12;sp.position.copy(V((b.x0+b.x1)/2,(b.y0+b.y1)/2,b.z1+0.05));g.add(sp);}
   }
   else if(T==='railing'){
-    const m=mat('rail',0x3b4148,{metal:.5,rough:.45}),dx=e.x2-e.x1,dy=e.y2-e.y1,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,n=Math.max(1,Math.round(L/(e.post||1.2)));
-    for(let i=0;i<=n;i++){const px=e.x1+ux*L*i/n,py=e.y1+uy*L*i/n;box(g,px-0.02,px+0.02,py-0.02,py+0.02,e.z,e.z+e.h,m);}
-    for(const v of e.rails||[0.1,0.4,0.65,e.h])beam(g,V(e.x1,e.y1,e.z+v),V(e.x2,e.y2,e.z+v),0.03,0.03,m,UP);
+    const m=e.inox?mat('inoxRail',0xc9ced3,{metal:.85,rough:.28}):mat('rail',0x3b4148,{metal:.5,rough:.45}),dx=e.x2-e.x1,dy=e.y2-e.y1,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,n=Math.max(1,Math.round(L/(e.post||1.2)));
+    const zAt=f=>e.z+((e.z2??e.z)-e.z)*f;
+    for(let i=0;i<=n;i++){const px=e.x1+ux*L*i/n,py=e.y1+uy*L*i/n;box(g,px-0.02,px+0.02,py-0.02,py+0.02,zAt(i/n),zAt(i/n)+e.h,m);}
+    for(const v of e.rails||[0.1,0.4,0.65,e.h])beam(g,V(e.x1,e.y1,e.z+v),V(e.x2,e.y2,zAt(1)+v),0.03,0.03,m,UP);
+    if(e.bars){const bm=mat('inoxBar',0xc7ccd1,{metal:.8,rough:.3});const nb=Math.floor(L/e.bars);for(let i=1;i<nb;i++){const f=i/nb,px=e.x1+ux*L*f,py=e.y1+uy*L*f;box(g,px-0.01,px+0.01,py-0.01,py+0.01,zAt(f)+0.1,zAt(f)+e.h-0.05,bm);}}
+    if(e.led){const lm=mat('led',0xfff2c0,{rough:.3,extra:{emissive:new THREE.Color(0xffd77a),emissiveIntensity:.6}});beam(g,V(e.x1,e.y1,e.z+e.led),V(e.x2,e.y2,zAt(1)+e.led),0.045,0.045,lm,UP);}
   }
 }
 
@@ -486,7 +524,7 @@ let lvSel='';
 const lvIdx=id=>(M.levels||[]).findIndex(l=>l.id===id);
 // 3D: show every level up to the chosen one; elements without a level always show
 const lvOK3D=e=>!lvSel||(!e.lv&&!e.lvs)||lvIdx(e.lv||e.lvs[0])<=lvIdx(lvSel);
-function shown(e){return catVis[e.type]&&!hidden.has(e.id)&&(!isolated||isolated.has(e.id))&&(disc3D==='ALL'||disc3D==='XL'||discOf(e)===disc3D||discOf(e)==='XL')&&lvOK3D(e);}
+function shown(e){if(e.wide&&disc3D!=='XL')return false;return catVis[e.type]&&!hidden.has(e.id)&&(!isolated||isolated.has(e.id))&&(disc3D==='ALL'||disc3D==='XL'||discOf(e)===disc3D||discOf(e)==='XL')&&lvOK3D(e);}
 const ghostM=new THREE.MeshStandardMaterial({color:0xd9d4cc,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide,clippingPlanes:CLIP});
 function applyVis(){for(const [id,g] of groups){const e=byId(id);g.visible=shown(e);const gh=disc3D==='XL'&&discOf(e)!=='XL';g.traverse(o=>{if(o.isMesh)o.material=id===selId?(discOf(e)==='XL'?o.userData.base:hl):gh?ghostM:o.userData.base;if(o.isLineSegments&&!o.userData.issueKeep)o.visible=!gh;});}}
 function select(id,{zoom=false,from2d=false}={}){
@@ -617,6 +655,10 @@ function geomRows(e){
     case 'stair':r.push(['Số vế',String((e.flights||[]).length)],['Tổng số bậc',String((e.flights||[]).reduce((s,f)=>s+f.n,0))]);if(e.flights?.[0]){const f=e.flights[0];r.push(['Chiều cao bậc',mm((f.z2-f.z1)/f.n)+' mm'],['Bề rộng vế',mm(f.w)+' mm'],['Từ / đến cao độ',`${lv(e.flights[0].z1)} / ${lv(e.flights.at(-1).z2)}`]);}break;
     case 'hwall':r.push(['Chiều dài',mm(L([e.x1,e.y1],[e.x2,e.y2]))+' mm'],['Chiều dày',mm(e.t)+' mm'],['Chiều cao',mm(e.h)+' mm'],['Cao độ chân tường',lv(e.z)]);for(const o of e.openings||[])r.push([`${o.k==='W'?'Cửa sổ':o.k==='G'?'Cổng':o.k==='O'?'Ô trống':'Cửa đi'} ${o.tag||''}`,`${mm(o.w)} x ${mm(o.h)}${o.sill?' · bậu '+mm(o.sill):''} · cách đầu tường ${mm(o.off)}`]);break;
     case 'tileroof':if(e.form==='gable')r.push(['Kích thước',`${mm(e.x2-e.x1)} x ${mm(e.y2-e.y1)} mm`],['Cao độ chân / đỉnh mái',`${lv(e.zE)} / ${lv(e.zR)}`],['Độ dốc',Math.round(Math.atan2(e.zR-e.zE,(e.x2-e.x1)/2)*180/Math.PI)+'°']);else r.push(['Dài x vươn',`${mm(e.x2-e.x1)} x ${mm(Math.abs(e.yH-e.yL))} mm`],['Cao độ',`${lv(e.zH)} → ${lv(e.zL)}`]);break;
+    case 'member':{const pp=e.path||[e.a,e.b];let L=0;for(let i=1;i<pp.length;i++)L+=Math.hypot(pp[i][0]-pp[i-1][0],pp[i][1]-pp[i-1][1],pp[i][2]-pp[i-1][2]);const a0=pp[0],b0=pp.at(-1);r.push(['Tiết diện',e.sect||`${mm(e.w)}x${mm(e.h)}${e.t?'x'+mm(e.t):''}`],['Chiều dài',mm(L)+' mm'],['Điểm đầu (X, Y, Z)',`${f3(a0[0])}, ${f3(a0[1])}, ${lv(a0[2])}`],['Điểm cuối (X, Y, Z)',`${f3(b0[0])}, ${f3(b0[1])}, ${lv(b0[2])}`]);if(e.tilt)r.push(['Góc nghiêng tiết diện',Math.abs(e.tilt)+'°']);
+      if(e.paint)r.push(['Diện tích sơn (chu vi × dài)',`${(e.paint).toFixed(2)} m²`]);break;}
+    case 'deck':{const p=e.pts;let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);r.push(['Chiều dài theo dốc',mm(L)+' mm'],['Bề rộng',mm(e.y1-e.y0)+' mm'],['Chiều dày',mm(e.t)+' mm'],['Diện tích',(L*(e.y1-e.y0)).toFixed(1)+' m²']);break;}
+    case 'crail':{let L=0;const P=e.path;for(let i=1;i<P.length;i++)L+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);r.push(['Chiều dài',mm(L)+' mm'],['Chiều cao',mm(e.h)+' mm'],['Bước trụ',mm(e.post||1.42)+' mm'],['Số trụ',String(Math.round(L/(e.post||1.42))+1)+(e.pair?' cặp':'')]);break;}
     case 'railing':r.push(['Chiều dài',mm(L([e.x1,e.y1],[e.x2,e.y2]))+' mm'],['Chiều cao',mm(e.h)+' mm'],['Bước trụ',mm(e.post||1.2)+' mm']);break;
   }
   return r;
@@ -666,10 +708,10 @@ $('#props').addEventListener('click',ev=>{const a=ev.target.closest('[data-a]')?
 });
 
 /* ============ 2D plans (SVG, units = cm, y up) ============ */
-const P2={KC:{issue:true,grid:true,dims:true,footing:true,slab:true,beam:true,stair:true,trench:true,column:true,truss:true,purlin:true,tags:true},
-          HT:{issue:true,grid:true,dims:true,floor:true,joints:true,slopes:true,hwall:true,stair:true,wall:true,railing:true,trench:true,gutter:true,pipe:true,roof:false,tags:true}};
+const P2={KC:{issue:true,grid:true,dims:true,member:true,deck:true,footing:true,slab:true,beam:true,stair:true,trench:true,column:true,truss:true,purlin:true,tags:true},
+          HT:{issue:true,grid:true,dims:true,deck:true,floor:true,joints:true,slopes:true,hwall:true,stair:true,wall:true,railing:true,trench:true,gutter:true,pipe:true,roof:false,tags:true}};
 const planLevel=()=>lvSel||(M.levels?.[0]?.id)||'';
-const L2={issue:'⚠ Vị trí cần xử lý',grid:'Lưới trục',dims:'Kích thước trục',footing:'Móng & giằng móng',beam:'Dầm / đà kiềng (nét đứt)',stair:'Cầu thang',hwall:'Tường, cửa đi, cửa sổ',slab:'Sàn / nền BTCT',trench:'Mương thu nước',column:'Cột',truss:'Dàn kèo',purlin:'Xà gồ',tags:'Ký hiệu cấu kiện',floor:'Lớp hoàn thiện sàn',joints:'Ron cắt sàn',slopes:'Mũi tên dốc & cao độ',wall:'Tường xây',railing:'Lan can',gutter:'Máng xối (nét đứt – phía trên)',pipe:'Ống thoát nước mưa',roof:'Mái tôn (lớp phủ)'};
+const L2={member:'Thanh thép (hình chiếu bằng)',deck:'Bản sàn / mái / trần',issue:'⚠ Vị trí cần xử lý',grid:'Lưới trục',dims:'Kích thước trục',footing:'Móng & giằng móng',beam:'Dầm / đà kiềng (nét đứt)',stair:'Cầu thang',hwall:'Tường, cửa đi, cửa sổ',slab:'Sàn / nền BTCT',trench:'Mương thu nước',column:'Cột',truss:'Dàn kèo',purlin:'Xà gồ',tags:'Ký hiệu cấu kiện',floor:'Lớp hoàn thiện sàn',joints:'Ron cắt sàn',slopes:'Mũi tên dốc & cao độ',wall:'Tường xây',railing:'Lan can',gutter:'Máng xối (nét đứt – phía trên)',pipe:'Ống thoát nước mưa',roof:'Mái tôn (lớp phủ)'};
 let vb=null,svgEl=null,curPlan=null;
 const SX=x=>x*100,SY=y=>-y*100;
 function txt(x,y,t,size=22,anchor='middle',fill='#222',extra=''){return `<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}" fill="${fill}" ${extra}>${esc(t)}</text>`;}
@@ -722,6 +764,9 @@ function planSVG(kind){
     if(L.gutter)for(const e of of('gutter'))s+=G(e,rectP(e.x1,e.y-e.w/2,e.x2-e.x1,e.w,'#2f6f8f','none',1,'12 6')+tag(e.x1+1.2,e.y+(e.outward||1)*0.32,e.id,'#2f6f8f'));
     if(L.pipe)for(const e of of('pipe')){const p=e.path,lp=p.at(-1);s+=G(e,`<polyline points="${p.map(q=>SX(q[0])+','+SY(q[1])).join(' ')}" fill="none" stroke="#2f6f8f" stroke-width="1" stroke-dasharray="6 4" ${ns}/><circle cx="${SX(p[0][0])}" cy="${SY(p[0][1])}" r="${(e.d||.09)*60}" fill="#fff" stroke="#2f6f8f" stroke-width="1.4" ${ns}/>`);}
   }
+  if(L.deck)for(const e of of('deck').filter(d=>(d.disc||'KC')===kind)){const x0=Math.min(...e.pts.map(p=>p[0])),x1=Math.max(...e.pts.map(p=>p[0]));s+=G(e,rectP(x0,e.y0,x1-x0,e.y1-e.y0,e.mesh?'#8a9096':'#7d776c',e.mesh?'rgba(160,170,178,.12)':(kind==='HT'?'url(#hF)':'rgba(190,186,176,.22)'),1,e.mesh?'6 4':''));}
+  if(kind==='KC'&&L.member)for(const e of of('member')){const w=Math.max(1,(e.w||0.2)*6),pp=e.path||[e.a,e.b];s+=G(e,`<polyline points="${pp.map(q=>SX(q[0])+','+SY(q[1])).join(' ')}" fill="none" stroke="#${e.color||'4f6a86'}" stroke-width="${w}" stroke-linecap="square" ${e.dash?'stroke-dasharray="10 6"':''} ${ns}/>`);}
+  if(kind==='HT'&&L.railing)for(const e of of('crail'))s+=G(e,`<polyline points="${e.path.map(q=>SX(q[0])+','+SY(q[1])).join(' ')}" fill="none" stroke="#333" stroke-width="2.2" ${ns}/>`);
   if(kind==='KC'){
     if(L.footing)for(const e of of('footing')){let o=rectP(e.x,e.y,e.w,e.d,'#555','rgba(150,140,125,.18)',1,'14 8');if(e.gm)o+=rectP(e.x+e.w/2-e.gm.b/2,e.y,e.gm.b,e.d,'#555','none',1);o+=tag(e.x+e.w/2,e.y+e.d+0.25,`${e.id} ${e.short||''}`,'#555');s+=G(e,o);}
     if(L.beam)for(const e of of('beam')){const dx=e.x2-e.x1,dy=e.y2-e.y1,l=Math.hypot(dx,dy),nx=-dy/l*e.b/2,ny=dx/l*e.b/2;let o=lineP(e.x1+nx,e.y1+ny,e.x2+nx,e.y2+ny,'#6b665c',1,'12 6')+lineP(e.x1-nx,e.y1-ny,e.x2-nx,e.y2-ny,'#6b665c',1,'12 6');o+=`<polygon points="${[[e.x1+nx,e.y1+ny],[e.x2+nx,e.y2+ny],[e.x2-nx,e.y2-ny],[e.x1-nx,e.y1-ny]].map(p=>SX(p[0])+','+SY(p[1])).join(' ')}" fill="transparent" stroke="none"/>`;
