@@ -1,0 +1,23 @@
+{
+  "file": "index.html",
+  "sha256": "8d9988b0cc3bfa16bc3c4d71fea9942170ea217f8d95b99234a83bf3ebb8c33b",
+  "bytes": 7057409,
+  "btct_members": 23,
+  "btct_bars": 924,
+  "architecture_components": 17,
+  "steel_components": 277,
+  "mep_components": 482,
+  "embedded_source_sheets": 17,
+  "sources": [
+    {
+      "file": "261126 Nha xe.pdf",
+      "sha256": "8bc8bb19ff0e77c5ad1d87d3ceb6bbf29a11b09f99784bfe95a8362b6ed6130f",
+      "pages": 34
+    },
+    {
+      "file": "ket cau nha xe.pdf",
+      "sha256": "bbebc4ea04c5dc73d6fffef1ad60ee1ef1c5cc61fd1273f913a7725c192dd126",
+      "pages": 8
+    }
+  ]
+}
