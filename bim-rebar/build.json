@@ -1,12 +1,13 @@
 {
   "file": "index.html",
-  "sha256": "c1ad08d9d394ccc9246cf99bbf685efeb29d073ea738abf726c06636af27af3d",
-  "bytes": 7053316,
+  "sha256": "a9e04defc788155081e1e914679bd056e8752c083fa27a55d009eb5840593814",
+  "bytes": 7064123,
   "btct_members": 23,
   "btct_bars": 924,
   "architecture_components": 17,
   "steel_components": 277,
   "mep_components": 482,
+  "combined_components": 799,
   "embedded_source_sheets": 17,
   "sources": [
     {
